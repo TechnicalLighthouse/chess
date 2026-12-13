@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Online Chess — Custom Room Codes</title>
+  <title>Online Chess — Short Room Codes</title>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <style>
     :root {
@@ -112,19 +112,22 @@
       color: var(--muted);
       margin-bottom: 4px;
     }
-    .row { display: flex; gap: 8px; }
+    .row { display: flex; gap: 6px; }
     input {
       flex: 1;
+      min-width: 0;
       padding: 9px 10px;
       border-radius: 5px;
       border: 1px solid #444;
       background: #161512;
       color: var(--text);
       font-size: 0.95rem;
+      letter-spacing: 0.08em;
+      text-transform: lowercase;
     }
     input:focus { outline: none; border-color: var(--accent); }
     button {
-      padding: 9px 12px;
+      padding: 9px 11px;
       border: none;
       border-radius: 5px;
       background: var(--accent);
@@ -156,7 +159,7 @@
   </style>
 </head>
 <body>
-  <h1>Chess — Custom Room Multiplayer</h1>
+  <h1>Chess — Short Room Codes</h1>
   <div class="layout">
     <div class="board-wrap">
       <div id="board" class="board"></div>
@@ -169,27 +172,27 @@
       </div>
 
       <div>
-        <div class="section-title">1. Host with a Custom Code</div>
+        <div class="section-title">1. Host Room (Max 6 chars)</div>
         <div class="row">
-          <input id="hostCodeInput" type="text" maxlength="24" placeholder="e.g. dragon-42" />
-          <button id="createBtn">Create Room</button>
+          <input id="hostCodeInput" type="text" maxlength="6" placeholder="e.g. k9x2" />
+          <button id="randBtn" type="button" class="secondary" title="Generate 4-character code">🎲</button>
+          <button id="createBtn" type="button">Host</button>
         </div>
-        <div class="small" style="margin-top:4px;">Pick any code (letters, numbers, hyphens) and share it with your friend.</div>
       </div>
 
       <div>
-        <div class="section-title">2. Join Friend's Custom Code</div>
+        <div class="section-title">2. Join Room</div>
         <div class="row">
-          <input id="joinCodeInput" type="text" maxlength="24" placeholder="Enter friend's code" />
-          <button id="joinBtn" class="secondary">Join Room</button>
+          <input id="joinCodeInput" type="text" maxlength="6" placeholder="Short code" />
+          <button id="joinBtn" type="button" class="secondary">Join</button>
         </div>
       </div>
 
       <div id="netInfo" class="small"></div>
 
       <div class="row" style="margin-top:4px;">
-        <button id="resetBtn" class="secondary" style="flex:1;">New / Reset Game</button>
-        <button id="flipBtn" class="secondary">Flip Board</button>
+        <button id="resetBtn" type="button" class="secondary" style="flex:1;">New / Reset Game</button>
+        <button id="flipBtn" type="button" class="secondary">Flip Board</button>
       </div>
     </div>
   </div>
@@ -206,7 +209,8 @@
       wK: "♔", wQ: "♕", wR: "♖", wB: "♗", wN: "♘", wP: "♙",
       bK: "♚", bQ: "♛", bR: "♜", bB: "♝", bN: "♞", bP: "♟"
     };
-    const APP_PREFIX = "custom-chess-v1-";
+    const APP_PREFIX = "c4-";
+    const MAX_CODE_LEN = 6;
 
     let board = [];
     let turn = "w";
@@ -218,10 +222,9 @@
     let gameOver = false;
     let flipped = false;
 
-    // Multiplayer state
     let peer = null;
     let conn = null;
-    let myColor = null; // null = local mode, "w" = host, "b" = guest
+    let myColor = null;
 
     const boardEl = document.getElementById("board");
     const statusEl = document.getElementById("status");
@@ -231,7 +234,16 @@
     const joinCodeInput = document.getElementById("joinCodeInput");
 
     function sanitizeCode(raw) {
-      return raw.trim().toLowerCase().replace(/[^a-z0-9-_]/g, "");
+      return raw.trim().toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, MAX_CODE_LEN);
+    }
+
+    function randomShortCode(len = 4) {
+      const chars = "abcdefghjkmnpqrstuvwxyz23456789";
+      let out = "";
+      for (let i = 0; i < len; i++) {
+        out += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return out;
     }
 
     function initGame(broadcast = false) {
@@ -561,21 +573,26 @@
       });
     }
 
+    document.getElementById("randBtn").onclick = () => {
+      hostCodeInput.value = randomShortCode(4);
+    };
+
     document.getElementById("createBtn").onclick = () => {
       const clean = sanitizeCode(hostCodeInput.value);
       if (!clean) {
-        netInfo.textContent = "Please enter a valid code (letters, numbers, or hyphens).";
+        netInfo.textContent = "Enter 1–6 letters or numbers, or click 🎲.";
         return;
       }
+      hostCodeInput.value = clean;
       if (peer) peer.destroy();
-      netInfo.textContent = `Creating room "${clean}"...`;
+      netInfo.textContent = `Opening room "${clean}"...`;
       peer = new Peer(APP_PREFIX + clean);
 
       peer.on("open", () => {
         myColor = "w";
         flipped = false;
-        roleBadge.textContent = `Room: ${clean} (You are White)`;
-        netInfo.textContent = `Room "${clean}" ready! Tell your friend to enter "${clean}" and click Join Room.`;
+        roleBadge.textContent = `Code: ${clean} (White)`;
+        netInfo.textContent = `Share code "${clean}" with your friend.`;
         initGame(false);
       });
 
@@ -585,9 +602,9 @@
 
       peer.on("error", err => {
         if (err.type === "unavailable-id") {
-          netInfo.textContent = `The code "${clean}" is already taken right now. Try another code!`;
+          netInfo.textContent = `Code "${clean}" is in use. Pick another or click 🎲.`;
         } else {
-          netInfo.textContent = `Connection error: ${err.type}`;
+          netInfo.textContent = `Error: ${err.type}`;
         }
       });
     };
@@ -595,24 +612,25 @@
     document.getElementById("joinBtn").onclick = () => {
       const clean = sanitizeCode(joinCodeInput.value);
       if (!clean) {
-        netInfo.textContent = "Enter your friend's room code first.";
+        netInfo.textContent = "Enter a short room code first.";
         return;
       }
+      joinCodeInput.value = clean;
       if (peer) peer.destroy();
-      netInfo.textContent = `Joining room "${clean}"...`;
+      netInfo.textContent = `Joining "${clean}"...`;
       peer = new Peer();
 
       peer.on("open", () => {
         myColor = "b";
         flipped = true;
-        roleBadge.textContent = `Room: ${clean} (You are Black)`;
+        roleBadge.textContent = `Code: ${clean} (Black)`;
         initGame(false);
         const connection = peer.connect(APP_PREFIX + clean);
         bindConnection(connection);
       });
 
       peer.on("error", err => {
-        netInfo.textContent = `Could not join "${clean}" (${err.type}). Check the code and make sure your friend clicked Create Room first.`;
+        netInfo.textContent = `Could not join "${clean}" (${err.type}). Check the code and host status.`;
       });
     };
 
